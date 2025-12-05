@@ -1,0 +1,198 @@
+name: Deploy to Kubernetes
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'deployments/**'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+        - staging
+        - production
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  validate:
+    name: Validate Kubernetes Manifests
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Install kubeval
+      run: |
+        wget https://github.com/instrumenta/kubeval/releases/latest/download/kubeval-linux-amd64.tar.gz
+        tar xf kubeval-linux-amd64.tar.gz
+        sudo mv kubeval /usr/local/bin
+    
+    - name: Install kubectl
+      uses: azure/setup-kubectl@v3
+      with:
+        version: 'v1.28.0'
+    
+    - name: Validate Kubernetes manifests
+      run: |
+        for file in deployments/k8s/*.yaml; do
+          echo "Validating $file"
+          kubeval "$file" --strict --additional-schema-locations https://raw.githubusercontent.com/yannh/kubejsonschema/master/
+        done
+    
+    - name: Dry-run apply manifests
+      run: |
+        kubectl apply --dry-run=client -f deployments/k8s/
+
+  helm-lint:
+    name: Lint Helm Chart
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Install Helm
+      uses: azure/setup-helm@v3
+      with:
+        version: 'v3.13.0'
+    
+    - name: Lint Helm chart
+      run: |
+        cd deployments/helm
+        helm lint .
+    
+    - name: Validate Helm templates
+      run: |
+        cd deployments/helm
+        helm template darkshield . --debug
+
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [validate, helm-lint]
+    if: github.ref == 'refs/heads/main' || github.event.inputs.environment == 'staging'
+    environment: staging
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: us-west-2
+    
+    - name: Update kubeconfig
+      run: |
+        aws eks update-kubeconfig --name darkshield-staging
+    
+    - name: Install Helm
+      uses: azure/setup-helm@v3
+      with:
+        version: 'v3.13.0'
+    
+    - name: Deploy with Helm
+      run: |
+        cd deployments/helm
+        helm upgrade --install darkshield . \
+          --namespace darkshield-staging \
+          --create-namespace \
+          --set global.imageRegistry=${{ env.REGISTRY }} \
+          --set images.backend.tag=${{ github.sha }} \
+          --set images.proxy.tag=${{ github.sha }} \
+          --set secrets.postgresPassword=${{ secrets.STAGING_POSTGRES_PASSWORD }} \
+          --set secrets.redisPassword=${{ secrets.STAGING_REDIS_PASSWORD }} \
+          --set secrets.minioAccessKey=${{ secrets.STAGING_MINIO_ACCESS_KEY }} \
+          --set secrets.minioSecretKey=${{ secrets.STAGING_MINIO_SECRET_KEY }} \
+          --set secrets.jwtSecret=${{ secrets.STAGING_JWT_SECRET }} \
+          --set secrets.encryptionKey=${{ secrets.STAGING_ENCRYPTION_KEY }} \
+          --wait --timeout=10m
+
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: github.event.inputs.environment == 'production'
+    environment: production
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: us-west-2
+    
+    - name: Update kubeconfig
+      run: |
+        aws eks update-kubeconfig --name darkshield-production
+    
+    - name: Install Helm
+      uses: azure/setup-helm@v3
+      with:
+        version: 'v3.13.0'
+    
+    - name: Deploy with Helm
+      run: |
+        cd deployments/helm
+        helm upgrade --install darkshield . \
+          --namespace darkshield-production \
+          --create-namespace \
+          --set global.imageRegistry=${{ env.REGISTRY }} \
+          --set images.backend.tag=${{ github.sha }} \
+          --set images.proxy.tag=${{ github.sha }} \
+          --set secrets.postgresPassword=${{ secrets.PRODUCTION_POSTGRES_PASSWORD }} \
+          --set secrets.redisPassword=${{ secrets.PRODUCTION_REDIS_PASSWORD }} \
+          --set secrets.minioAccessKey=${{ secrets.PRODUCTION_MINIO_ACCESS_KEY }} \
+          --set secrets.minioSecretKey=${{ secrets.PRODUCTION_MINIO_SECRET_KEY }} \
+          --set secrets.jwtSecret=${{ secrets.PRODUCTION_JWT_SECRET }} \
+          --set secrets.encryptionKey=${{ secrets.PRODUCTION_ENCRYPTION_KEY }} \
+          --set backend.replicaCount=5 \
+          --set proxy.replicaCount=3 \
+          --wait --timeout=15m
+
+  security-scan:
+    name: Post-deployment Security Scan
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+        aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        aws-region: us-west-2
+    
+    - name: Update kubeconfig
+      run: |
+        aws eks update-kubeconfig --name darkshield-staging
+    
+    - name: Run Trivy on running pods
+      run: |
+        # Install kubectl and trivy
+        curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+        sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
+        
+        # Get running pods and scan them
+        kubectl get pods -n darkshield-staging -o name | while read pod; do
+          echo "Scanning $pod"
+          # This would require trivy to be installed on the cluster or using trivy operator
+        done

@@ -1,0 +1,284 @@
+openapi: 3.0.0
+info:
+  title: DarkShield Backend API
+  version: 0.1.0
+  description: Secure end-to-end encrypted messaging and data storage API
+  contact:
+    name: DarkShield Team
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development server
+  - url: https://api.darkshield.example.com/api/v1
+    description: Production server
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      operationId: getHealth
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Server is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  version:
+                    type: string
+                    example: "0.1.0"
+
+  /devices/register:
+    post:
+      summary: Register anonymous device
+      description: |
+        Register a new device for anonymous use.
+        
+        Security Notes:
+        - TODO: Validate public key format and structure
+        - TODO: Implement rate limiting per IP
+        - TODO: Return only necessary fields (no secrets)
+      operationId: registerDevice
+      tags:
+        - Devices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRegistrationRequest'
+      responses:
+        '201':
+          description: Device registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRegistrationResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /messages/submit:
+    post:
+      summary: Submit encrypted message envelope
+      description: |
+        Submit an encrypted message envelope for delivery.
+        
+        Security Notes:
+        - TODO: Validate sender device exists
+        - TODO: Verify encryption format (nonce length, ciphertext structure)
+        - TODO: Rate limit by sender device ID
+        - No plaintext logging of encrypted_content or nonce
+      operationId: submitMessage
+      tags:
+        - Messages
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageSubmissionRequest'
+      responses:
+        '202':
+          description: Message accepted for processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSubmissionResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /blobs/{blob_id}:
+    get:
+      summary: Retrieve encrypted blob
+      description: |
+        Retrieve an encrypted blob by ID.
+        
+        Security Notes:
+        - TODO: Verify authorization (device ownership or access grant)
+        - TODO: Implement audit logging for blob access
+        - TODO: Enforce rate limiting
+        - No plaintext logging of blob content
+      operationId: retrieveBlob
+      tags:
+        - Blobs
+      parameters:
+        - name: blob_id
+          in: path
+          required: true
+          description: UUID of the blob to retrieve
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Blob data
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Blob not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    DeviceRegistrationRequest:
+      type: object
+      required:
+        - public_key
+        - device_type
+        - platform
+      properties:
+        public_key:
+          type: string
+          format: binary
+          description: Ed25519 public key (32 bytes, base64-encoded in JSON)
+        device_type:
+          type: string
+          description: Device type identifier (e.g., "mobile", "desktop")
+          example: mobile
+        platform:
+          type: string
+          description: Operating system (e.g., "ios", "android", "macos", "linux")
+          example: android
+
+    DeviceRegistrationResponse:
+      type: object
+      properties:
+        device_id:
+          type: string
+          format: uuid
+          description: Unique device identifier
+        public_key:
+          type: string
+          format: binary
+          description: Echoed public key
+        created_at:
+          type: string
+          format: date-time
+          description: Registration timestamp
+
+    MessageEnvelope:
+      type: object
+      required:
+        - sender_device_id
+        - encrypted_content
+        - nonce
+      properties:
+        sender_device_id:
+          type: string
+          format: uuid
+          description: Sender device ID
+        recipient_device_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Optional recipient device ID (null for broadcast)
+        encrypted_content:
+          type: string
+          format: binary
+          description: Encrypted message payload (base64-encoded in JSON)
+        nonce:
+          type: string
+          format: binary
+          description: XSalsa20-Poly1305 nonce (24 bytes, base64-encoded in JSON)
+
+    MessageSubmissionRequest:
+      type: object
+      required:
+        - envelope
+      properties:
+        envelope:
+          $ref: '#/components/schemas/MessageEnvelope'
+
+    MessageSubmissionResponse:
+      type: object
+      properties:
+        message_id:
+          type: string
+          format: uuid
+          description: Unique message identifier
+        created_at:
+          type: string
+          format: date-time
+          description: Submission timestamp
+
+    BlobMetadata:
+      type: object
+      properties:
+        blob_id:
+          type: string
+          format: uuid
+        owner_device_id:
+          type: string
+          format: uuid
+        size_bytes:
+          type: integer
+          format: int64
+        content_hash:
+          type: string
+          description: SHA256 hash of content
+        created_at:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+
+tags:
+  - name: Health
+    description: Health check endpoints
+  - name: Devices
+    description: Device registration and management
+  - name: Messages
+    description: Message submission and retrieval
+  - name: Blobs
+    description: Encrypted blob storage and retrieval

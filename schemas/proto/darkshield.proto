@@ -1,0 +1,343 @@
+syntax = "proto3";
+
+package darkshield.crypto;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/any.proto";
+
+option go_package = "github.com/darkshield/crypto";
+option java_package = "io.darkshield.crypto";
+option java_multiple_files = true;
+option csharp_namespace = "DarkShield.Crypto";
+
+// =============================================================================
+// Core Message Types
+// =============================================================================
+
+// EncryptedMessageEnvelope represents the outer envelope for all encrypted messages
+// Implements STRIDE mitigations for tampering, spoofing, and information disclosure
+message EncryptedMessageEnvelope {
+  // Header contains metadata needed for routing and processing
+  MessageHeader header = 1;
+  
+  // Payload contains the encrypted message content
+  EncryptedPayload payload = 2;
+  
+  // Authentication tag for integrity verification
+  bytes authentication_tag = 3;
+  
+  // Message signature for non-repudiation
+  bytes sender_signature = 4;
+}
+
+// MessageHeader contains routing and processing metadata
+message MessageHeader {
+  // Unique message identifier (UUID v4)
+  string message_id = 1;
+  
+  // Sender's device identifier
+  string sender_device_id = 2;
+  
+  // Recipient's device identifier
+  string recipient_device_id = 3;
+  
+  // Message type for routing and processing
+  MessageType message_type = 4;
+  
+  // Protocol version for compatibility
+  string protocol_version = 5;
+  
+  // Timestamp when message was created
+  google.protobuf.Timestamp created_at = 6;
+  
+  // Timestamp when message expires (for self-destructing messages)
+  google.protobuf.Timestamp expires_at = 7;
+  
+  // Encryption algorithm used
+  EncryptionAlgorithm encryption_algorithm = 8;
+  
+  // Key exchange protocol used
+  KeyExchangeProtocol key_exchange_protocol = 9;
+  
+  // Message priority for QoS
+  MessagePriority priority = 10;
+  
+  // Hop count for anti-loop protection
+  uint32 hop_count = 11;
+  
+  // Optional routing metadata
+  map<string, string> routing_metadata = 12;
+}
+
+// EncryptedPayload contains the actual encrypted content
+message EncryptedPayload {
+  // Initialization vector or nonce
+  bytes nonce = 1;
+  
+  // Encrypted message content
+  bytes ciphertext = 2;
+  
+  // Additional authenticated data
+  bytes aad = 3;
+  
+  // Key identifier for decryption
+  string key_id = 4;
+  
+  // Compression algorithm used (if any)
+  CompressionAlgorithm compression = 5;
+}
+
+// =============================================================================
+// Key Exchange Messages
+// =============================================================================
+
+// KeyExchangeMessage for establishing secure channels
+message KeyExchangeMessage {
+  // Exchange type (initial, response, confirm)
+  ExchangeType exchange_type = 1;
+  
+  // Session identifier
+  string session_id = 2;
+  
+  // Participant identifiers
+  string initiator_id = 3;
+  string responder_id = 4;
+  
+  // Cryptographic material
+  oneof key_material {
+    X3DHInitMessage x3dh_init = 5;
+    X3DHResponseMessage x3dh_response = 6;
+    DoubleRatchetMessage double_ratchet = 7;
+  }
+  
+  // Message timestamp
+  google.protobuf.Timestamp timestamp = 8;
+  
+  // Signature for authenticity
+  bytes signature = 9;
+}
+
+// X3DH initialization message
+message X3DHInitMessage {
+  // Identity key
+  bytes identity_key = 1;
+  
+  // Signed pre-key
+  bytes signed_pre_key = 2;
+  
+  // Signed pre-key signature
+  bytes signed_pre_key_signature = 3;
+  
+  // One-time pre-key
+  bytes one_time_pre_key = 4;
+  
+  // Ephemeral key
+  bytes ephemeral_key = 5;
+}
+
+// X3DH response message
+message X3DHResponseMessage {
+  // Identity key
+  bytes identity_key = 1;
+  
+  // Signed pre-key
+  bytes signed_pre_key = 2;
+  
+  // Ephemeral key
+  bytes ephemeral_key = 3;
+}
+
+// Double Ratchet message
+message DoubleRatchetMessage {
+  // Header public key
+  bytes header_public_key = 1;
+  
+  // Chain key (encrypted)
+  bytes chain_key = 2;
+  
+  // Message number in chain
+  uint32 message_number = 3;
+  
+  // Previous chain length
+  uint32 previous_chain_length = 4;
+  
+  // Encrypted message content
+  bytes encrypted_content = 5;
+}
+
+// =============================================================================
+// Device Registration Messages
+// =============================================================================
+
+// DeviceRegistrationRequest for zero-knowledge device registration
+message DeviceRegistrationRequest {
+  // Device information
+  DeviceInfo device_info = 1;
+  
+  // Public keys
+  bytes identity_public_key = 2;
+  bytes signed_pre_public_key = 3;
+  bytes signed_pre_public_key_signature = 4;
+  repeated OneTimePreKey one_time_pre_keys = 5;
+  
+  // Device attestation
+  DeviceAttestation attestation = 6;
+  
+  // Registration timestamp
+  google.protobuf.Timestamp timestamp = 7;
+  
+  // Signature of entire request
+  bytes signature = 8;
+}
+
+// DeviceInfo contains device metadata
+message DeviceInfo {
+  string device_id = 1;
+  DeviceType device_type = 2;
+  Platform platform = 3;
+  string model = 4;
+  string os_version = 5;
+  string app_version = 6;
+  map<string, string> capabilities = 7;
+}
+
+// OneTimePreKey for one-time use in key exchange
+message OneTimePreKey {
+  bytes key_id = 1;
+  bytes public_key = 2;
+}
+
+// DeviceAttestation for device authenticity verification
+message DeviceAttestation {
+  string attestation_type = 1;
+  bytes attestation_data = 2;
+  bytes certificate_chain = 3;
+}
+
+// =============================================================================
+// Enums
+// =============================================================================
+
+enum MessageType {
+  MESSAGE_TYPE_UNSPECIFIED = 0;
+  MESSAGE_TYPE_TEXT = 1;
+  MESSAGE_TYPE_IMAGE = 2;
+  MESSAGE_TYPE_FILE = 3;
+  MESSAGE_TYPE_VOICE = 4;
+  MESSAGE_TYPE_VIDEO = 5;
+  MESSAGE_TYPE_LOCATION = 6;
+  MESSAGE_TYPE_CONTACT = 7;
+  MESSAGE_TYPE_SYSTEM = 8;
+  MESSAGE_TYPE_KEY_EXCHANGE = 9;
+  MESSAGE_TYPE_READ_RECEIPT = 10;
+  MESSAGE_TYPE_DELIVERY_RECEIPT = 11;
+  MESSAGE_TYPE_TYPING_INDICATOR = 12;
+}
+
+enum EncryptionAlgorithm {
+  ENCRYPTION_ALGORITHM_UNSPECIFIED = 0;
+  ENCRYPTION_ALGORITHM_AES256_GCM = 1;
+  ENCRYPTION_ALGORITHM_CHACHA20_POLY1305 = 2;
+  ENCRYPTION_ALGORITHM_XCHACHA20_POLY1305 = 3;
+}
+
+enum KeyExchangeProtocol {
+  KEY_EXCHANGE_PROTOCOL_UNSPECIFIED = 0;
+  KEY_EXCHANGE_PROTOCOL_X3DH = 1;
+  KEY_EXCHANGE_PROTOCOL_SIGNAL = 2;
+  KEY_EXCHANGE_PROTOCOL_NOISE = 3;
+}
+
+enum CompressionAlgorithm {
+  COMPRESSION_ALGORITHM_NONE = 0;
+  COMPRESSION_ALGORITHM_ZLIB = 1;
+  COMPRESSION_ALGORITHM_LZ4 = 2;
+  COMPRESSION_ALGORITHM_ZSTD = 3;
+}
+
+enum MessagePriority {
+  MESSAGE_PRIORITY_UNSPECIFIED = 0;
+  MESSAGE_PRIORITY_LOW = 1;
+  MESSAGE_PRIORITY_NORMAL = 2;
+  MESSAGE_PRIORITY_HIGH = 3;
+  MESSAGE_PRIORITY_URGENT = 4;
+}
+
+enum ExchangeType {
+  EXCHANGE_TYPE_UNSPECIFIED = 0;
+  EXCHANGE_TYPE_INIT = 1;
+  EXCHANGE_TYPE_RESPONSE = 2;
+  EXCHANGE_TYPE_CONFIRM = 3;
+  EXCHANGE_TYPE_ERROR = 4;
+}
+
+enum DeviceType {
+  DEVICE_TYPE_UNSPECIFIED = 0;
+  DEVICE_TYPE_MOBILE = 1;
+  DEVICE_TYPE_DESKTOP = 2;
+  DEVICE_TYPE_WEB = 3;
+  DEVICE_TYPE_SERVER = 4;
+}
+
+enum Platform {
+  PLATFORM_UNSPECIFIED = 0;
+  PLATFORM_IOS = 1;
+  PLATFORM_ANDROID = 2;
+  PLATFORM_WINDOWS = 3;
+  PLATFORM_MACOS = 4;
+  PLATFORM_LINUX = 5;
+  PLATFORM_WEB = 6;
+}
+
+// =============================================================================
+// Service Definition
+// =============================================================================
+
+service CryptoService {
+  // Register a new device
+  rpc RegisterDevice(DeviceRegistrationRequest) returns (DeviceRegistrationResponse);
+  
+  // Perform key exchange
+  rpc KeyExchange(KeyExchangeMessage) returns (KeyExchangeMessage);
+  
+  // Encrypt and send message
+  rpc SendMessage(EncryptedMessageEnvelope) returns (MessageDeliveryResponse);
+  
+  // Retrieve messages
+  rpc RetrieveMessages(MessageRetrievalRequest) returns (MessageRetrievalResponse);
+}
+
+// Response messages
+message DeviceRegistrationResponse {
+  string device_id = 1;
+  string user_id = 2;
+  string access_token = 3;
+  string refresh_token = 4;
+  int64 expires_in = 5;
+  bytes server_public_key = 6;
+}
+
+message MessageDeliveryResponse {
+  string message_id = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  DeliveryStatus status = 3;
+}
+
+message MessageRetrievalRequest {
+  string device_id = 1;
+  int32 limit = 2;
+  google.protobuf.Timestamp before = 3;
+  google.protobuf.Timestamp after = 4;
+}
+
+message MessageRetrievalResponse {
+  repeated EncryptedMessageEnvelope messages = 1;
+  bool has_more = 2;
+}
+
+enum DeliveryStatus {
+  DELIVERY_STATUS_UNSPECIFIED = 0;
+  DELIVERY_STATUS_QUEUED = 1;
+  DELIVERY_STATUS_DELIVERED = 2;
+  DELIVERY_STATUS_FAILED = 3;
+}

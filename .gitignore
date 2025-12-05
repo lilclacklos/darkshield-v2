@@ -1,0 +1,88 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# VS Code
+.vscode/
+.metals/
+.bloop/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# General developer cruft
+*.tmp
+*.swp
+*.log
+logs/
+dist/
+node_modules/
+.env
+.env.*
+Thumbs.db
+
+# macOS
+*.xcarchive/
+*.xcodeproj/
+
+# Windows
+*.exe
+*.dll
+
+# Linux
+*.so
+*.o
+
+# Web
+web/canvaskit/
+
+# Generated files
+lib/generated/
+lib/generated_bindings/
+
+# Test coverage
+coverage/
+.coverage
+
+# Pub cache
+pubspec.lock
+
+# Rust/Cargo
+/target/
+Cargo.lock
+**/*.rs.bk
+*.pdb

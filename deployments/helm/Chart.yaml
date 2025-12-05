@@ -1,0 +1,22 @@
+apiVersion: v2
+name: darkshield
+description: A Helm chart for DarkShield secure messaging platform
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+keywords:
+  - messaging
+  - security
+  - privacy
+  - rust
+  - flutter
+home: https://github.com/darkshield/darkshield
+sources:
+  - https://github.com/darkshield/darkshield
+maintainers:
+  - name: DarkShield Team
+    email: team@darkshield.io
+dependencies: []
+annotations:
+  category: Security
+  licenses: MIT

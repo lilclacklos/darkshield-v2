@@ -1,0 +1,18 @@
+[package]
+name = "darkshield-crypto"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+darkshield-types = { path = "../darkshield-types" }
+libsodium-sys.workspace = true
+sodiumoxide.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+rand.workspace = true
+hex.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }

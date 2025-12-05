@@ -1,0 +1,561 @@
+openapi: 3.0.3
+info:
+  title: DarkShield Secure Messaging API
+  description: |
+    Secure messaging platform API with end-to-end encryption, zero-knowledge architecture, 
+    and privacy-preserving features. Implements STRIDE security mitigations across all endpoints.
+    
+    ## Security Features
+    - End-to-end encryption using libsodium
+    - Perfect forward secrecy with ephemeral keys
+    - Zero-knowledge user registration
+    - Metadata minimization
+    - Rate limiting and DDoS protection
+    - Input validation and sanitization
+    
+    ## Authentication
+    All authenticated endpoints require a valid JWT token obtained from device registration.
+    Tokens are short-lived and must be refreshed using the refresh endpoint.
+  version: 1.0.0
+  contact:
+    name: DarkShield Security Team
+    email: security@darkshield.io
+  license:
+    name: PROPRIETARY
+    url: https://darkshield.io/license
+
+servers:
+  - url: https://api.darkshield.io/v1
+    description: Production server
+  - url: https://staging-api.darkshield.io/v1
+    description: Staging server
+  - url: http://localhost:8080/v1
+    description: Development server
+
+tags:
+  - name: auth
+    description: Authentication and device management
+  - name: messages
+    description: Secure messaging operations
+  - name: users
+    description: User and contact management
+  - name: crypto
+    description: Cryptographic operations
+
+paths:
+  /auth/register:
+    post:
+      tags:
+        - auth
+      summary: Register new device
+      description: |
+        Register a new device with zero-knowledge proof. The server never sees the user's
+        private keys or password. Implements STRIDE mitigations:
+        - **Spoofing**: Device attestation and certificate validation
+        - **Tampering**: Signed device registration payload
+        - **Repudiation**: Cryptographic signatures for non-repudiation
+      operationId: registerDevice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceRegistrationRequest'
+            examples:
+              mobile_device:
+                summary: Mobile device registration
+                value:
+                  device_id: "550e8400-e29b-41d4-a716-446655440000"
+                  device_type: "mobile"
+                  platform: "ios"
+                  public_key: "base64_encoded_ed25519_public_key"
+                  signature: "base64_encoded_signature_of_device_id"
+                  device_info:
+                    model: "iPhone 14"
+                    os_version: "16.1"
+                    app_version: "1.0.0"
+      responses:
+        '201':
+          description: Device registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceRegistrationResponse'
+              examples:
+                success:
+                  summary: Successful registration
+                  value:
+                    device_id: "550e8400-e29b-41d4-a716-446655440000"
+                    user_id: "user_123456789"
+                    access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                    refresh_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                    expires_in: 3600
+                    server_public_key: "base64_encoded_server_public_key"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Device already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "DEVICE_ALREADY_EXISTS"
+                message: "Device is already registered"
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/refresh:
+    post:
+      tags:
+        - auth
+      summary: Refresh access token
+      description: |
+        Refresh the access token using a valid refresh token. Implements rate limiting
+        and token rotation to prevent replay attacks.
+      operationId: refreshToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+      responses:
+        '200':
+          description: Token refreshed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefreshResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /messages/send:
+    post:
+      tags:
+        - messages
+      summary: Send encrypted message
+      description: |
+        Send an end-to-end encrypted message. The server cannot read message content.
+        Implements comprehensive STRIDE mitigations:
+        - **Spoofing**: Message authentication codes
+        - **Tampering**: Encrypted payload with integrity protection
+        - **Information Disclosure**: End-to-end encryption
+        - **Denial of Service**: Rate limiting and quota enforcement
+      security:
+        - BearerAuth: []
+      operationId: sendMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageSendRequest'
+      responses:
+        '201':
+          description: Message queued for delivery
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSendResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: Message too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: "MESSAGE_TOO_LARGE"
+                message: "Message size exceeds maximum allowed limit"
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /messages:
+    get:
+      tags:
+        - messages
+      summary: Retrieve encrypted messages
+      description: |
+        Retrieve encrypted messages for the authenticated device. Messages remain
+        encrypted on the server and are decrypted client-side.
+      security:
+        - BearerAuth: []
+      operationId: getMessages
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of messages to retrieve
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: before
+          in: query
+          description: Retrieve messages before this timestamp
+          schema:
+            type: string
+            format: date-time
+        - name: after
+          in: query
+          description: Retrieve messages after this timestamp
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Messages retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /crypto/key-exchange:
+    post:
+      tags:
+        - crypto
+      summary: Perform key exchange
+      description: |
+        Perform X3DH key exchange for establishing secure communication channels.
+        Implements perfect forward secrecy and key compromise impersonation resistance.
+      security:
+        - BearerAuth: []
+      operationId: keyExchange
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeyExchangeRequest'
+      responses:
+        '200':
+          description: Key exchange completed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KeyExchangeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    DeviceRegistrationRequest:
+      type: object
+      required:
+        - device_id
+        - device_type
+        - platform
+        - public_key
+        - signature
+      properties:
+        device_id:
+          type: string
+          format: uuid
+          description: Unique device identifier
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        device_type:
+          type: string
+          enum: [mobile, desktop, web, server]
+          description: Type of device being registered
+        platform:
+          type: string
+          enum: [ios, android, windows, macos, linux, web]
+          description: Operating system or platform
+        public_key:
+          type: string
+          format: byte
+          description: Base64-encoded Ed25519 public key
+          pattern: '^[A-Za-z0-9+/]*={0,2}$'
+        signature:
+          type: string
+          format: byte
+          description: Base64-encoded signature of device_id using private_key
+          pattern: '^[A-Za-z0-9+/]*={0,2}$'
+        device_info:
+          type: object
+          description: Optional device information for analytics
+          properties:
+            model:
+              type: string
+              description: Device model
+            os_version:
+              type: string
+              description: Operating system version
+            app_version:
+              type: string
+              description: Application version
+
+    DeviceRegistrationResponse:
+      type: object
+      required:
+        - device_id
+        - user_id
+        - access_token
+        - refresh_token
+        - expires_in
+        - server_public_key
+      properties:
+        device_id:
+          type: string
+          format: uuid
+          description: Registered device ID
+        user_id:
+          type: string
+          description: Generated user identifier
+        access_token:
+          type: string
+          description: JWT access token for API authentication
+        refresh_token:
+          type: string
+          description: JWT refresh token for token renewal
+        expires_in:
+          type: integer
+          format: int32
+          description: Access token expiration time in seconds
+          example: 3600
+        server_public_key:
+          type: string
+          format: byte
+          description: Base64-encoded server public key for key exchange
+
+    TokenRefreshRequest:
+      type: object
+      required:
+        - refresh_token
+      properties:
+        refresh_token:
+          type: string
+          description: Valid refresh token
+
+    TokenRefreshResponse:
+      type: object
+      required:
+        - access_token
+        - refresh_token
+        - expires_in
+      properties:
+        access_token:
+          type: string
+          description: New JWT access token
+        refresh_token:
+          type: string
+          description: New JWT refresh token
+        expires_in:
+          type: integer
+          format: int32
+          description: Access token expiration time in seconds
+
+    MessageSendRequest:
+      type: object
+      required:
+        - recipient_id
+        - encrypted_payload
+        - message_type
+      properties:
+        recipient_id:
+          type: string
+          description: Target user identifier
+        encrypted_payload:
+          type: string
+          format: byte
+          description: Base64-encoded encrypted message content
+          pattern: '^[A-Za-z0-9+/]*={0,2}$'
+        message_type:
+          type: string
+          enum: [text, image, file, voice, video]
+          description: Type of message content
+        metadata:
+          type: object
+          description: Non-sensitive metadata
+          properties:
+            content_type:
+              type: string
+              description: MIME type of encrypted content
+            filename:
+              type: string
+              description: Original filename (if applicable)
+            size:
+              type: integer
+              format: int64
+              description: Size of encrypted content in bytes
+
+    MessageSendResponse:
+      type: object
+      required:
+        - message_id
+        - timestamp
+        - status
+      properties:
+        message_id:
+          type: string
+          format: uuid
+          description: Unique message identifier
+        timestamp:
+          type: string
+          format: date-time
+          description: Message submission timestamp
+        status:
+          type: string
+          enum: [queued, delivered, failed]
+          description: Message delivery status
+
+    MessageListResponse:
+      type: object
+      required:
+        - messages
+        - has_more
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/EncryptedMessage'
+        has_more:
+          type: boolean
+          description: Indicates if more messages are available
+
+    EncryptedMessage:
+      type: object
+      required:
+        - message_id
+        - sender_id
+        - encrypted_payload
+        - timestamp
+      properties:
+        message_id:
+          type: string
+          format: uuid
+          description: Unique message identifier
+        sender_id:
+          type: string
+          description: Message sender identifier
+        encrypted_payload:
+          type: string
+          format: byte
+          description: Base64-encoded encrypted message content
+        message_type:
+          type: string
+          enum: [text, image, file, voice, video]
+          description: Type of message content
+        timestamp:
+          type: string
+          format: date-time
+          description: Message timestamp
+        metadata:
+          type: object
+          description: Optional message metadata
+
+    KeyExchangeRequest:
+      type: object
+      required:
+        - target_user_id
+        - identity_key
+        - signed_pre_key
+        - one_time_pre_key
+      properties:
+        target_user_id:
+          type: string
+          description: Target user for key exchange
+        identity_key:
+          type: string
+          format: byte
+          description: Base64-encoded identity public key
+        signed_pre_key:
+          type: string
+          format: byte
+          description: Base64-encoded signed pre-key
+        one_time_pre_key:
+          type: string
+          format: byte
+          description: Base64-encoded one-time pre-key
+
+    KeyExchangeResponse:
+      type: object
+      required:
+        - session_id
+        - shared_secret
+      properties:
+        session_id:
+          type: string
+          format: uuid
+          description: Unique session identifier
+        shared_secret:
+          type: string
+          format: byte
+          description: Base64-encoded computed shared secret
+
+    Error:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Machine-readable error code
+        message:
+          type: string
+          description: Human-readable error message
+        details:
+          type: object
+          description: Additional error details
+
+  responses:
+    BadRequest:
+      description: Invalid request parameters
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "INVALID_REQUEST"
+            message: "Request validation failed"
+            details:
+              field: "device_id"
+              reason: "Invalid UUID format"
+
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "UNAUTHORIZED"
+            message: "Valid authentication token required"
+
+    RateLimited:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: "RATE_LIMITED"
+            message: "Rate limit exceeded. Please try again later."
+            details:
+              retry_after: 60
+
+security:
+  - BearerAuth: []

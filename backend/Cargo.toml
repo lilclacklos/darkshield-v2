@@ -1,0 +1,75 @@
+[package]
+name = "darkshield-backend"
+version = "0.1.0"
+edition = "2021"
+authors = ["DarkShield Security Team <security@darkshield.io>"]
+description = "Secure messaging backend with end-to-end encryption"
+license = "PROPRIETARY"
+repository = "https://github.com/darkshield/backend"
+
+[dependencies]
+# Web framework
+axum = { version = "0.7", features = ["macros", "headers"] }
+tower = "0.4"
+tower-http = { version = "0.5", features = ["cors", "trace", "compression"] }
+tokio = { version = "1.0", features = ["full"] }
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+uuid = { version = "1.0", features = ["v4", "serde"] }
+
+# Database
+sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "migrate"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+# Cryptography
+libsodium-sys = "0.2"
+sodiumoxide = "0.2"
+ring = "0.17"
+
+# HTTP client
+reqwest = { version = "0.11", features = ["json"] }
+
+# Error handling
+anyhow = "1.0"
+thiserror = "1.0"
+
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Configuration
+config = "0.14"
+dotenvy = "0.15"
+
+# Rate limiting
+governor = "0.6"
+
+# JWT
+jsonwebtoken = "9.2"
+
+# Validation
+validator = { version = "0.18", features = ["derive"] }
+
+# Testing
+mockall = "0.12"
+proptest = "1.4"
+
+[dev-dependencies]
+tempfile = "3.8"
+http-body-util = "0.1"
+tower-test = "0.4"
+
+[[bin]]
+name = "darkshield-server"
+path = "src/main.rs"
+
+[lib]
+name = "darkshield"
+path = "src/lib.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

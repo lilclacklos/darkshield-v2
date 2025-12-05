@@ -1,0 +1,113 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: proxy-service
+  namespace: darkshield
+  labels:
+    app: proxy
+    component: ingress
+spec:
+  ports:
+  - port: 80
+    targetPort: 80
+    protocol: TCP
+    name: http
+  - port: 443
+    targetPort: 8443
+    protocol: TCP
+    name: https
+  - port: 8443
+    targetPort: 8443
+    protocol: UDP
+    name: quic
+  selector:
+    app: proxy
+    component: ingress
+  type: LoadBalancer
+  loadBalancerIP: ${LOAD_BALANCER_IP}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: proxy
+  namespace: darkshield
+  labels:
+    app: proxy
+    component: ingress
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: proxy
+      component: ingress
+  template:
+    metadata:
+      labels:
+        app: proxy
+        component: ingress
+        security.zerotrust.com/network-policy: "edge"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+      containers:
+      - name: nginx-proxy
+        image: darkshield/proxy:latest
+        ports:
+        - containerPort: 80
+          name: http
+          protocol: TCP
+        - containerPort: 8443
+          name: https
+          protocol: TCP
+        - containerPort: 8443
+          name: quic
+          protocol: UDP
+        volumeMounts:
+        - name: ssl-certs
+          mountPath: /etc/nginx/ssl
+          readOnly: true
+        - name: nginx-config
+          mountPath: /etc/nginx/conf.d
+          readOnly: true
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 80
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        securityContext:
+          allowPrivilegeEscalation: false
+          runAsNonRoot: true
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+            add:
+            - NET_BIND_SERVICE
+      volumes:
+      - name: ssl-certs
+        secret:
+          secretName: ssl-certs
+      - name: nginx-config
+        configMap:
+          name: nginx-config

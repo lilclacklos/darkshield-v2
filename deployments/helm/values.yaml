@@ -1,0 +1,168 @@
+# Default values for darkshield chart.
+# This is a YAML-formatted file.
+
+# Global configuration
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+  storageClass: "fast-ssd"
+
+# Image configuration
+images:
+  backend:
+    repository: darkshield/backend
+    tag: "latest"
+    pullPolicy: IfNotPresent
+  proxy:
+    repository: darkshield/proxy
+    tag: "latest"
+    pullPolicy: IfNotPresent
+  postgres:
+    repository: postgres
+    tag: "15-alpine"
+    pullPolicy: IfNotPresent
+  redis:
+    repository: redis
+    tag: "7-alpine"
+    pullPolicy: IfNotPresent
+  minio:
+    repository: minio/minio
+    tag: "latest"
+    pullPolicy: IfNotPresent
+
+# Backend configuration
+backend:
+  replicaCount: 3
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "500m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+
+# Proxy configuration
+proxy:
+  replicaCount: 2
+  resources:
+    requests:
+      memory: "128Mi"
+      cpu: "100m"
+    limits:
+      memory: "256Mi"
+      cpu: "200m"
+  service:
+    type: LoadBalancer
+    loadBalancerIP: ""
+    annotations: {}
+
+# PostgreSQL configuration
+postgres:
+  enabled: true
+  replicaCount: 1
+  storage:
+    size: "10Gi"
+    storageClass: ""
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "250m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+
+# Redis configuration
+redis:
+  enabled: true
+  replicaCount: 1
+  storage:
+    size: "5Gi"
+    storageClass: ""
+  resources:
+    requests:
+      memory: "128Mi"
+      cpu: "100m"
+    limits:
+      memory: "256Mi"
+      cpu: "200m"
+
+# MinIO configuration
+minio:
+  enabled: true
+  replicaCount: 1
+  storage:
+    size: "50Gi"
+    storageClass: ""
+  resources:
+    requests:
+      memory: "256Mi"
+      cpu: "250m"
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+
+# Security configuration
+security:
+  networkPolicy:
+    enabled: true
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    runAsNonRoot: true
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+
+# Service configuration
+service:
+  type: ClusterIP
+  annotations: {}
+
+# Ingress configuration
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: darkshield.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Monitoring configuration
+monitoring:
+  serviceMonitor:
+    enabled: false
+    namespace: ""
+    labels: {}
+    annotations: {}
+    interval: 30s
+    scrapeTimeout: 10s
+
+# Configuration values
+config:
+  logLevel: "info"
+  jwtExpiryHours: 24
+  rateLimitRequests: 100
+  rateLimitWindow: 3600
+
+# Secrets (these should be overridden in production)
+secrets:
+  postgresPassword: "changeme"
+  redisPassword: "changeme"
+  minioAccessKey: "minioadmin"
+  minioSecretKey: "changeme123"
+  jwtSecret: "your-jwt-secret-key-here"
+  encryptionKey: "your-32-byte-encryption-key"

@@ -1,0 +1,118 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: darkshield-network-policy
+  namespace: darkshield
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  # Allow ingress from proxy to backend
+  - from:
+    - podSelector:
+        matchLabels:
+          app: proxy
+          component: ingress
+    to:
+    - podSelector:
+        matchLabels:
+          app: backend
+          component: api
+    ports:
+    - protocol: TCP
+      port: 8080
+  # Allow backend to access database
+  - from:
+    - podSelector:
+        matchLabels:
+          app: backend
+          component: api
+    to:
+    - podSelector:
+        matchLabels:
+          app: postgres
+          component: database
+    ports:
+    - protocol: TCP
+      port: 5432
+  # Allow backend to access Redis
+  - from:
+    - podSelector:
+        matchLabels:
+          app: backend
+          component: api
+    to:
+    - podSelector:
+        matchLabels:
+          app: redis
+          component: cache
+    ports:
+    - protocol: TCP
+      port: 6379
+  # Allow backend to access MinIO
+  - from:
+    - podSelector:
+        matchLabels:
+          app: backend
+          component: api
+    to:
+    - podSelector:
+        matchLabels:
+          app: minio
+          component: storage
+    ports:
+    - protocol: TCP
+      port: 9000
+  # Allow external traffic to proxy
+  - from: []
+    to:
+    - podSelector:
+        matchLabels:
+          app: proxy
+          component: ingress
+    ports:
+    - protocol: TCP
+      port: 80
+    - protocol: TCP
+      port: 8443
+    - protocol: UDP
+      port: 8443
+  egress:
+  # Allow DNS resolution
+  - to: []
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+  # Allow backend to access external services (if needed)
+  - from:
+    - podSelector:
+        matchLabels:
+          app: backend
+          component: api
+    to: []
+    ports:
+    - protocol: TCP
+      port: 443
+    - protocol: TCP
+      port: 80
+  # Allow all pods to reach Kubernetes API
+  - to: []
+    ports:
+    - protocol: TCP
+      port: 443
+---
+# Deny all other traffic that doesn't match the above rules
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: darkshield-deny-all
+  namespace: darkshield
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+  - Egress
